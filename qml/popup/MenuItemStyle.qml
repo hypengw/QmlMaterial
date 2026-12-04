@@ -6,8 +6,9 @@ import Qcm.Material.Layouts as Lite
 MD.StateMenuItem {
     id: style
     readonly property var control: item
-    readonly property MD.Menu owner: control ? (control.menu as MD.Menu) ?? control.ListView.view?.menu ?? null : null
-    expressive: owner?.variant !== MD.Menu.Variant.Baseline
+    // not MD.Menu: Menu -> MenuItem -> MenuItemStyle -> Menu never finishes loading on Qt 6.10
+    readonly property MD.MenuBase owner: control ? (control.menu as MD.MenuBase) ?? control.ListView.view?.menu ?? null : null
+    expressive: owner?.variant !== 1 // MD.Menu.Variant.Baseline
     vibrant: owner?.vibrant ?? false
 
     property string supportText
