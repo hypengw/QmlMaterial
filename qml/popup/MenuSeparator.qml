@@ -6,8 +6,9 @@ MD.Control {
     id: control
 
     property bool gap: false
-    readonly property MD.Menu menu: ListView.view?.menu ?? null
-    readonly property bool expressive: menu?.variant !== MD.Menu.Variant.Baseline
+    // not MD.Menu: Menu -> MenuSeparator -> Menu never finishes loading on Qt 6.10
+    readonly property MD.MenuBase menu: ListView.view?.menu ?? null
+    readonly property bool expressive: menu?.variant !== 1 // MD.Menu.Variant.Baseline
 
     focusPolicy: Qt.NoFocus
     padding: 0
