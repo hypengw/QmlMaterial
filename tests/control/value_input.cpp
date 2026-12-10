@@ -413,6 +413,63 @@ private slots:
         QCOMPARE(requests.size(), 2);
         QCOMPARE(value->currentValue().toReal(), .2);
     }
+    void accessibleButtons_data() {
+        QTest::addColumn<QByteArray>("source");
+        QTest::addColumn<int>("role");
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QByteArray>("signal");
+        QTest::addColumn<bool>("marked");
+        QTest::newRow("Button") << QByteArray("Button { text: 'Apply' }")
+                                << int(QAccessible::Button) << "Apply"
+                                << QByteArray(SIGNAL(clicked())) << false;
+        QTest::newRow("IconButton")
+            << QByteArray("IconButton { icon.name: MD.Token.icon.menu; MD.ToolTip.text: 'Menu' }")
+            << int(QAccessible::Button) << "Menu" << QByteArray(SIGNAL(clicked())) << false;
+        QTest::newRow("RailItem") << QByteArray("RailItem { text: 'Discover'; selected: true }")
+                                  << int(QAccessible::PageTab) << "Discover"
+                                  << QByteArray(SIGNAL(selectionRequested())) << true;
+        QTest::newRow("FilterChip") << QByteArray("FilterChip { text: 'Video'; selected: true }")
+                                    << int(QAccessible::Button) << "Video"
+                                    << QByteArray(SIGNAL(selectionRequested())) << true;
+        QTest::newRow("Switch") << QByteArray("Switch { text: 'Mute'; checked: true }")
+#if QT_VERSION >= QT_VERSION_CHECK(6, 11, 0)
+                                << int(QAccessible::Switch) << "Mute"
+#else
+                                << int(QAccessible::CheckBox) << "Mute"
+#endif
+                                << QByteArray(SIGNAL(checkedChangeRequested(bool))) << true;
+        QTest::newRow("MenuItem") << QByteArray("MenuItem { text: 'Workshop' }")
+                                  << int(QAccessible::MenuItem) << "Workshop"
+                                  << QByteArray(SIGNAL(clicked())) << false;
+        QTest::newRow("explicit") << QByteArray(
+                                         "Button { text: 'X'; Accessible.role: Accessible.Link; "
+                                         "Accessible.name: 'Open' }")
+                                  << int(QAccessible::Link) << "Open"
+                                  << QByteArray(SIGNAL(clicked())) << false;
+    }
+    void accessibleButtons() {
+        QFETCH(QByteArray, source);
+        QFETCH(int, role);
+        QFETCH(QString, name);
+        QFETCH(QByteArray, signal);
+        QFETCH(bool, marked);
+        QQmlEngine engine;
+        engine.addImportPath(QStringLiteral(QM_QML_IMPORT_PATH));
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import Qcm.Material as MD; MD." + source, QUrl());
+        std::unique_ptr<QObject> object(component.create());
+        QVERIFY2(object, qPrintable(component.errorString()));
+        auto* accessible = QAccessible::queryAccessibleInterface(object.get());
+        QVERIFY(accessible && accessible->actionInterface());
+        QCOMPARE(int(accessible->role()), role);
+        QCOMPARE(accessible->text(QAccessible::Name), name);
+        const auto state = accessible->state();
+        QCOMPARE(bool(state.checked || state.selected), marked);
+        QSignalSpy pressed(object.get(), signal.constData());
+        QVERIFY(pressed.isValid());
+        accessible->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+        QCOMPARE(pressed.size(), 1);
+    }
     void selectionBindings() {
         QProperty<bool> value(false);
         Selectable      selection;

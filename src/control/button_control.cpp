@@ -4,6 +4,7 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QTouchEvent>
+#include <QtQuick/private/qquickitem_p.h>
 
 namespace qml_material
 {
@@ -13,6 +14,10 @@ ButtonControl::ButtonControl(QQuickItem* parent)
           inputSourceChange();
           if (guard) Q_EMIT interactionSourceChanged();
       }) {
+#if QT_CONFIG(accessibility)
+    // a plain QQuickItem is skipped by the accessibility tree unless marked
+    QQuickItemPrivate::get(this)->setAccessible();
+#endif
     setFocusPolicy(Qt::TabFocus);
     setAcceptedMouseButtons(Qt::LeftButton);
     setAcceptTouchEvents(true);
