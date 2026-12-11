@@ -2,6 +2,13 @@
 #include "qml_material/control/slider.hpp"
 #include "qml_material/control/number_input.hpp"
 #include "qml_material/control/color_input.hpp"
+#include "qml_material/control/check_box.hpp"
+#include "qml_material/control/menu.hpp"
+#include "qml_material/control/navigation_control.hpp"
+#include "qml_material/control/radio_button.hpp"
+#include "qml_material/control/switch.hpp"
+#include "qml_material/control/tab_button.hpp"
+#include "qml_material/control/tool_tip.hpp"
 #include <QAccessible>
 #include <QCoreApplication>
 #include <QtQuick/private/qaccessiblequickitem_p.h>
@@ -80,11 +87,87 @@ public:
             wheel->requestHue(wheel->hue() + (increase ? 1 : -1) / 360.0);
     }
 };
+// What AbstractButton gave for free: a role, its text as the name and the press action.
+class ButtonAccessible : public QAccessibleQuickItem {
+public:
+    explicit ButtonAccessible(ButtonControl* item): QAccessibleQuickItem(item) {}
+    ButtonControl*    button() const { return static_cast<ButtonControl*>(item()); }
+    QAccessible::Role role() const override {
+        if (auto* attached = QQuickAccessibleAttached::attachedProperties(item());
+            attached && attached->role() != QAccessible::NoRole)
+            return attached->role();
+        auto* b = button();
+        if (dynamic_cast<MenuEntry*>(b)) return QAccessible::MenuItem;
+        if (qobject_cast<CheckBox*>(b)) return QAccessible::CheckBox;
+        if (qobject_cast<Switch*>(b)) {
+#    if QT_VERSION >= QT_VERSION_CHECK(6, 11, 0)
+            return QAccessible::Switch;
+#    else
+            return QAccessible::CheckBox;
+#    endif
+        }
+        if (qobject_cast<RadioButton*>(b)) return QAccessible::RadioButton;
+        if (qobject_cast<NavigationItem*>(b) || qobject_cast<TabButton*>(b))
+            return QAccessible::PageTab;
+        return QAccessible::Button;
+    }
+    QAccessible::State state() const override {
+        auto state = QAccessibleQuickItem::state();
+        if (auto* box = qobject_cast<CheckBox*>(button())) {
+            state.checkable       = true;
+            state.checked         = box->checkState() != Qt::Unchecked;
+            state.checkStateMixed = box->checkState() == Qt::PartiallyChecked;
+        } else if (auto* toggle = qobject_cast<ToggleButton*>(button())) {
+            state.checkable = true;
+            state.checked   = toggle->isChecked();
+        } else if (auto* selection = qobject_cast<SelectionButton*>(button())) {
+            if (role() == QAccessible::PageTab) {
+                state.selectable = true;
+                state.selected   = selection->isSelected();
+            } else {
+                state.checkable = true;
+                state.checked   = selection->isSelected();
+            }
+        }
+        return state;
+    }
+    QString text(QAccessible::Text type) const override {
+        auto text = QAccessibleQuickItem::text(type);
+        if (type != QAccessible::Name || ! text.isEmpty()) return text;
+        text = button()->text();
+        if (text.isEmpty()) {
+            // icon-only buttons usually carry their label in a tooltip
+            if (auto* tip = qobject_cast<ToolTipAttached*>(
+                    qmlAttachedPropertiesObject<ToolTip>(item(), false)))
+                text = tip->text();
+        }
+        return text;
+    }
+    QStringList actionNames() const override {
+        auto actions = QAccessibleQuickItem::actionNames();
+        if (! actions.contains(QAccessibleActionInterface::pressAction()))
+            actions.prepend(QAccessibleActionInterface::pressAction());
+        return actions;
+    }
+    void doAction(const QString& action) override {
+        const bool press = action == QAccessibleActionInterface::pressAction() ||
+                           action == QAccessibleActionInterface::toggleAction();
+        if (! press) {
+            QAccessibleQuickItem::doAction(action);
+            return;
+        }
+        if (auto* attached = QQuickAccessibleAttached::attachedProperties(item());
+            attached && attached->doAction(action))
+            return;
+        button()->click();
+    }
+};
 QAccessibleInterface* factory(const QString&, QObject* object) {
     if (auto* item = qobject_cast<QQuickItem*>(object);
         item && (qobject_cast<Slider*>(item) || qobject_cast<NumberInput*>(item) ||
                  qobject_cast<ColorWheel*>(item)))
         return new ValueAccessible(item);
+    if (auto* button = qobject_cast<ButtonControl*>(object)) return new ButtonAccessible(button);
     return nullptr;
 }
 bool installed = false;
